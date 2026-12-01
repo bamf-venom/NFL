@@ -16,6 +16,7 @@ Object.assign(TRANSLATIONS.de, {
   error_not_logged_in: 'Nicht angemeldet', error_user_data_not_found: 'Benutzerdaten nicht gefunden',
   error_no_email_found: 'Keine E-Mail-Adresse gefunden',
   error_username_min_length: 'Benutzername muss mindestens 2 Zeichen haben',
+  error_username_max_length: 'Benutzername darf höchstens 30 Zeichen haben',
   error_already_bet: 'Du hast bereits auf dieses Spiel gewettet', error_game_not_found: 'Spiel nicht gefunden',
   error_betting_closed_place: 'Die Tipp-Sperrfrist ist erreicht. Wette kann nicht mehr platziert werden.',
   error_bet_not_found: 'Wette nicht gefunden',
@@ -30,6 +31,7 @@ Object.assign(TRANSLATIONS.de, {
   error_group_not_found: 'Gruppe nicht gefunden',
   error_only_admin_rename_group: 'Nur der Admin kann den Gruppennamen ändern',
   error_group_name_min_length: 'Gruppenname muss mindestens 2 Zeichen haben',
+  error_group_name_max_length: 'Gruppenname darf höchstens 50 Zeichen haben',
   error_push_not_supported: 'Dein Browser unterstützt leider keine Push-Benachrichtigungen',
   error_push_permission_denied: 'Benachrichtigungen wurden nicht erlaubt. Du kannst das in den Browser-/App-Einstellungen ändern.',
   error_delete_relogin: 'Aus Sicherheitsgründen ist dafür eine frische Anmeldung nötig. Bitte melde dich kurz ab und wieder an und lösche dein Konto danach direkt. Es wurde nichts gelöscht.',
@@ -40,6 +42,7 @@ Object.assign(TRANSLATIONS.en, {
   error_not_logged_in: 'Not logged in', error_user_data_not_found: 'User data not found',
   error_no_email_found: 'No email address found',
   error_username_min_length: 'Username must be at least 2 characters',
+  error_username_max_length: 'Username must be at most 30 characters',
   error_already_bet: 'You have already bet on this game', error_game_not_found: 'Game not found',
   error_betting_closed_place: 'The betting deadline has passed. The bet can no longer be placed.',
   error_bet_not_found: 'Bet not found',
@@ -54,6 +57,7 @@ Object.assign(TRANSLATIONS.en, {
   error_group_not_found: 'Group not found',
   error_only_admin_rename_group: 'Only the admin can change the group name',
   error_group_name_min_length: 'Group name must be at least 2 characters',
+  error_group_name_max_length: 'Group name must be at most 50 characters',
   error_push_not_supported: 'Your browser does not support push notifications',
   error_push_permission_denied: 'Notifications were not allowed. You can change this in your browser/app settings.',
   error_delete_relogin: 'For security reasons this needs a fresh login. Please log out and log back in, then delete your account right away. Nothing was deleted.',
@@ -472,6 +476,12 @@ async function firebaseRemoveProfilePicture() {
 
 // ==================== AUTH HELPERS ====================
 async function firebaseRegister(email, password, username) {
+  // Der Benutzername wird allen Spielern angezeigt und von den Regeln (noch) nicht geprueft: hier
+  // vor dem Anlegen des Kontos auf Typ und Laenge pruefen
+  username = typeof username === 'string' ? username.trim() : '';
+  if (username.length < 2) throw new Error(t('error_username_min_length'));
+  if (username.length > 30) throw new Error(t('error_username_max_length'));
+
   const userCredential = await auth.createUserWithEmailAndPassword(email, password);
   const user = userCredential.user;
   
@@ -515,6 +525,7 @@ async function firebaseLogin(email, password) {
   const userData = userDoc.data();
   return {
     ...userData,
+    id: user.uid, // die eigene ID ist immer die Anmelde-ID, nicht das frei beschreibbare Feld im Dokument
     created_at: userData.created_at?.toDate?.()?.toISOString() || new Date().toISOString()
   };
 }
@@ -538,6 +549,7 @@ async function firebaseGetCurrentUser(useCache = true) {
   const userData = userDoc.data();
   const result = {
     ...userData,
+    id: user.uid, // die eigene ID ist immer die Anmelde-ID, nicht das frei beschreibbare Feld im Dokument
     created_at: userData.created_at?.toDate?.()?.toISOString() || new Date().toISOString()
   };
   setCachedData('currentUser', result);
@@ -782,6 +794,9 @@ async function firebaseUpdateUsername(newUsername) {
   }
 
   const trimmedUsername = newUsername.trim();
+  if (trimmedUsername.length > 30) {
+    throw new Error(t('error_username_max_length'));
+  }
 
   await collections.users().doc(user.uid).update({
     username: trimmedUsername
@@ -1297,7 +1312,10 @@ async function firebasePlaceBet(betData) {
     throw new Error(t('error_betting_closed_place'));
   }
 
-  const betId = db.collection('_').doc().id;
+  // Feste Dokument-ID (Spieler + Spiel): ein zweiter Tipp auf dasselbe Spiel ist damit auch am
+  // Client vorbei nur ein Ueberschreiben desselben Dokuments (die Regel "Tipp ändern" greift),
+  // nicht mehr ein zusaetzlicher Tipp, der in der Auswertung noch einmal Punkte braechte.
+  const betId = `${user.uid}_${betData.game_id}`;
   const bet = {
     id: betId,
     user_id: user.uid,
@@ -1447,16 +1465,18 @@ async function firebaseGetLeaderboard(useCache = true) {
 
   const snapshot = await collections.users().get();
 
+  // Die Nutzer-ID ist die Dokument-ID (das Feld "id" im Dokument kann der Spieler frei setzen);
+  // Zaehler und Name werden auf Zahl/Text normalisiert (die Regeln pruefen den Typ nicht)
   const leaderboard = snapshot.docs
-    .map(doc => doc.data())
-    .filter(user => (user.total_bets || 0) > 0) // nur Nutzer, die auch getippt haben
+    .map(doc => ({ ...doc.data(), _uid: doc.id }))
+    .filter(user => countValue(user.total_bets) > 0) // nur Nutzer, die auch getippt haben
     .map(user => ({
-      user_id: user.id,
-      username: user.username,
-      total_points: user.total_points || 0,
-      total_bets: user.total_bets || 0,
-      correct_winners: user.correct_winners || 0,
-      correct_scores: user.correct_scores || 0
+      user_id: user._uid,
+      username: safeName(user.username),
+      total_points: countValue(user.total_points),
+      total_bets: countValue(user.total_bets),
+      correct_winners: countValue(user.correct_winners),
+      correct_scores: countValue(user.correct_scores)
     }))
     .sort((a, b) => b.total_points - a.total_points);
 
@@ -1513,6 +1533,7 @@ async function firebaseGetUserGroups(useCache = true) {
     
     const groups = snapshot.docs.map(doc => ({
       ...doc.data(),
+      id: doc.id,
       created_at: doc.data().created_at?.toDate?.()?.toISOString() || doc.data().created_at
     }));
     
@@ -1536,7 +1557,9 @@ async function firebaseGetGroup(groupId) {
   // Load profile pictures and current usernames for all members (der in der Gruppe
   // gespeicherte Name ist nur eine Momentaufnahme vom Beitritt, siehe firebaseUpdateUsername)
   const membersWithPictures = await Promise.all(
-    (data.members || []).map(async (member) => {
+    (Array.isArray(data.members) ? data.members : [])
+      .filter(member => member && typeof member.user_id === 'string')
+      .map(async (member) => {
       try {
         const userDoc = await collections.users().doc(member.user_id).get();
         if (userDoc.exists) {
@@ -1556,6 +1579,7 @@ async function firebaseGetGroup(groupId) {
   
   return {
     ...data,
+    id: doc.id,
     members: membersWithPictures,
     created_at: data.created_at?.toDate?.()?.toISOString() || data.created_at
   };
@@ -1564,6 +1588,9 @@ async function firebaseGetGroup(groupId) {
 async function firebaseCreateGroup(name) {
   const user = auth.currentUser;
   if (!user) throw new Error(t('error_not_logged_in'));
+  name = typeof name === 'string' ? name.trim() : '';
+  if (name.length < 2) throw new Error(t('error_group_name_min_length'));
+  if (name.length > 50) throw new Error(t('error_group_name_max_length'));
   
   const userDoc = await collections.users().doc(user.uid).get();
   const userData = userDoc.data();
@@ -1591,6 +1618,23 @@ async function firebaseCreateGroup(name) {
   invalidateCache('groups');
   
   return { ...group, created_at: new Date().toISOString() };
+}
+
+// Gruppe zu einem Einladungscode nachschlagen, OHNE beizutreten (fuer die Rueckfrage auf der Beitrittsseite)
+async function firebaseFindGroupByInviteCode(inviteCode) {
+  const snapshot = await collections.groups()
+    .where('invite_code', '==', String(inviteCode).trim().toUpperCase())
+    .get();
+  if (snapshot.empty) {
+    throw new Error(t('error_invalid_invite_code'));
+  }
+  const groupDoc = snapshot.docs[0];
+  const groupData = groupDoc.data();
+  return {
+    id: groupDoc.id,
+    name: typeof groupData.name === 'string' ? groupData.name : '?',
+    alreadyMember: Array.isArray(groupData.member_ids) && !!auth.currentUser && groupData.member_ids.includes(auth.currentUser.uid)
+  };
 }
 
 async function firebaseJoinGroup(inviteCode) {
@@ -1723,6 +1767,9 @@ async function firebaseUpdateGroupName(groupId, newName) {
   if (!newName || newName.trim().length < 2) {
     throw new Error(t('error_group_name_min_length'));
   }
+  if (newName.trim().length > 50) {
+    throw new Error(t('error_group_name_max_length'));
+  }
   
   await groupDoc.ref.update({
     name: newName.trim()
@@ -1731,11 +1778,33 @@ async function firebaseUpdateGroupName(groupId, newName) {
   return await firebaseGetGroup(groupId);
 }
 
+// Je Spieler und Spiel zaehlt nur der aelteste Tipp (created_at, bei Gleichstand die kleinere ID).
+// Die Regeln verhindern Doppel-Tipps nicht zuverlaessig; die Auswertung (automation/check-scores.js)
+// zaehlt ebenfalls nur den aeltesten - die Anzeige muss dieselbe Auswahl treffen.
+function betCreatedMillis(bet) {
+  const c = bet.created_at;
+  if (c && typeof c.toMillis === 'function') return c.toMillis();
+  const ms = typeof c === 'string' || c instanceof Date ? new Date(c).getTime() : NaN;
+  return Number.isFinite(ms) ? ms : Infinity;
+}
+function firstBetPerUserAndGame(bets) {
+  const best = new Map();
+  for (const bet of bets) {
+    if (!bet || typeof bet.user_id !== 'string' || typeof bet.game_id !== 'string') continue;
+    const key = bet.user_id + '\u0000' + bet.game_id;
+    const cur = best.get(key);
+    if (!cur) { best.set(key, bet); continue; }
+    const a = betCreatedMillis(bet), b = betCreatedMillis(cur);
+    if (a < b || (a === b && String(bet.id) < String(cur.id))) best.set(key, bet);
+  }
+  return Array.from(best.values());
+}
+
 async function firebaseGetGroupLeaderboard(groupId) {
   const groupDoc = await collections.groups().doc(groupId).get();
   const groupData = groupDoc.data();
   
-  const memberIds = groupData.member_ids;
+  const memberIds = (Array.isArray(groupData.member_ids) ? groupData.member_ids : []).filter(id => typeof id === 'string' && id.length > 0);
   if (memberIds.length === 0) return [];
   
   const chunks = [];
@@ -1749,25 +1818,25 @@ async function firebaseGetGroupLeaderboard(groupId) {
     chunks.map(chunk => collections.bets().where('user_id', 'in', chunk).get())
   );
 
-  snapshots.forEach(snapshot => {
-    snapshot.docs.forEach(doc => {
-      const bet = doc.data();
-      if (!userStats[bet.user_id]) {
-        userStats[bet.user_id] = {
-          user_id: bet.user_id,
-          username: bet.username,
-          total_points: 0,
-          total_bets: 0,
-          correct_winners: 0,
-          correct_scores: 0
-        };
-      }
+  // Je Spieler und Spiel zaehlt nur der aelteste Tipp (so wie die Auswertung), Doppel-Tipps nicht
+  const groupBets = firstBetPerUserAndGame(snapshots.flatMap(snapshot => snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }))));
+  groupBets.forEach(bet => {
+    if (!userStats[bet.user_id]) {
+      userStats[bet.user_id] = {
+        user_id: bet.user_id,
+        username: safeName(bet.username),
+        total_points: 0,
+        total_bets: 0,
+        correct_winners: 0,
+        correct_scores: 0
+      };
+    }
 
-      userStats[bet.user_id].total_points += bet.points_earned || 0;
-      userStats[bet.user_id].total_bets += 1;
-      if (bet.points_earned > 0) userStats[bet.user_id].correct_winners += 1;
-      if (bet.points_earned >= 3) userStats[bet.user_id].correct_scores += 1;
-    });
+    const earned = countValue(bet.points_earned);
+    userStats[bet.user_id].total_points += earned;
+    userStats[bet.user_id].total_bets += 1;
+    if (earned > 0) userStats[bet.user_id].correct_winners += 1;
+    if (earned >= 3) userStats[bet.user_id].correct_scores += 1;
   });
 
   // Namen live aus den Nutzer-Dokumenten (der Name an den Tipps ist nur eine Momentaufnahme)
@@ -2039,15 +2108,13 @@ async function firebaseGetGroupBets(groupId, gameId, isGameFinished = false) {
     )
   );
 
-  snapshots.forEach(snapshot => {
-    snapshot.docs.forEach(doc => {
-      const betData = doc.data();
-      const profilePic = memberPictures[betData.user_id] || null;
-      allBets.push({
-        ...betData,
-        profile_picture: profilePic,
-        created_at: betData.created_at?.toDate?.()?.toISOString() || betData.created_at
-      });
+  const rawBets = firstBetPerUserAndGame(snapshots.flatMap(snapshot => snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }))));
+  rawBets.forEach(betData => {
+    const profilePic = memberPictures[betData.user_id] || null;
+    allBets.push({
+      ...betData,
+      profile_picture: profilePic,
+      created_at: betData.created_at?.toDate?.()?.toISOString() || betData.created_at
     });
   });
 

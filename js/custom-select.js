@@ -115,12 +115,15 @@
     selectObserver.observe(select, { childList: true, subtree: true, characterData: true });
   }
 
+  // Bewusst ohne innerHTML: der Text kommt aus option.textContent (also bereits dekodiert, z.B. ein
+  // Gruppenname) und wuerde als HTML erneut ausgewertet - das haette das Escaping davor aufgehoben.
   function updateTriggerContent(trigger, select) {
-    const text = getSelectedText(select);
-    trigger.innerHTML = `
-      <span class="custom-select-value">${text}</span>
-      <i class="fas fa-chevron-down custom-select-arrow"></i>
-    `;
+    const value = document.createElement('span');
+    value.className = 'custom-select-value';
+    value.textContent = getSelectedText(select);
+    const arrow = document.createElement('i');
+    arrow.className = 'fas fa-chevron-down custom-select-arrow';
+    trigger.replaceChildren(value, arrow);
   }
 
   function getSelectedText(select) {

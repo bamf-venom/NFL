@@ -103,9 +103,9 @@ function renderGroups() {
     
     html += `
       <div class="card card-hover group-card" 
-           onclick="window.location.href='group-detail.html?id=${group.id}'"
+           onclick="window.location.href='group-detail.html?id=${jsAttrSafe(group.id)}'"
            style="animation: fadeIn 0.3s ease-out ${i * 0.05}s both;"
-           data-testid="group-card-${group.id}">
+           data-testid="group-card-${escapeHtml(group.id)}">
         <div class="group-info">
           <div class="group-avatar">
             <i class="fas fa-users"></i>

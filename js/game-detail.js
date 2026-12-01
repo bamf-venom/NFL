@@ -413,12 +413,12 @@ function renderGameDetail() {
         
         <div class="my-bet-scores">
           <div class="my-bet-score">
-            <div class="my-bet-score-num" data-testid="my-bet-away">${myBetData.away_score_prediction}</div>
+            <div class="my-bet-score-num" data-testid="my-bet-away">${scoreText(myBetData.away_score_prediction)}</div>
             <div class="my-bet-score-team">${game.away_team_abbr}</div>
           </div>
           <div style="font-size: 24px; color: var(--muted);">:</div>
           <div class="my-bet-score">
-            <div class="my-bet-score-num" data-testid="my-bet-home">${myBetData.home_score_prediction}</div>
+            <div class="my-bet-score-num" data-testid="my-bet-home">${scoreText(myBetData.home_score_prediction)}</div>
             <div class="my-bet-score-team">${game.home_team_abbr}</div>
           </div>
         </div>
@@ -439,7 +439,7 @@ function renderGameDetail() {
   if (userGroups.length > 0) {
     const groupSelectorHTML = userGroups.length > 1 ? `
       <select class="form-input" style="width: auto; min-width: 160px;" data-testid="game-detail-group-select" onchange="switchGameDetailGroup(this.value)">
-        ${userGroups.map(g => `<option value="${g.id}" ${g.id === selectedGroupId ? 'selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}
+        ${userGroups.map(g => `<option value="${escapeHtml(g.id)}" ${g.id === selectedGroupId ? 'selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}
       </select>
     ` : `<span style="color: var(--muted); font-size: 14px;">${escapeHtml(userGroups[0].name)}</span>`;
 
@@ -463,17 +463,17 @@ function renderGameDetail() {
               ${groupBetsData.map((bet, i) => `
                 <div class="bet-item ${bet.user_id === currentUser?.id ? 'own' : ''}"
                      style="animation: fadeIn 0.3s ease-out ${i * 0.05}s both;"
-                     data-testid="bet-${bet.id}">
+                     data-testid="bet-${escapeHtml(bet.id)}">
                   <div class="bet-user">
-                    <div class="bet-avatar">${escapeHtml(bet.username.charAt(0).toUpperCase())}</div>
+                    <div class="bet-avatar">${escapeHtml(safeName(bet.username).charAt(0).toUpperCase())}</div>
                     <div class="bet-user-info">
-                      <div class="bet-username">${escapeHtml(bet.username)}</div>
+                      <div class="bet-username">${escapeHtml(safeName(bet.username))}</div>
                       <div class="bet-date">${new Date(bet.created_at).toLocaleDateString(getCurrentLocale())}</div>
                     </div>
                   </div>
 
                   <div class="bet-prediction">
-                    <span class="bet-prediction-score">${bet.away_score_prediction} : ${bet.home_score_prediction}</span>
+                    <span class="bet-prediction-score">${scoreText(bet.away_score_prediction)} : ${scoreText(bet.home_score_prediction)}</span>
                     ${game.status === 'finished' ? `
                       <span class="bet-earned ${bet.points_earned > 0 ? 'success' : 'none'}">
                         ${bet.points_earned || 0} ${t('pts_short')}

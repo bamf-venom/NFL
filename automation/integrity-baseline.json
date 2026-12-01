@@ -1,0 +1,6 @@
+{
+  "_hinweis": "Erlaubte Hoechstwerte je Pruefung in check-integrity.js (Standard 0). Nur Zahlen, nach Pruefung der Altfaelle von Hand pflegen.",
+  "expectedAdmins": 1,
+  "betsAfterKickoff": 2,
+  "betsAfterLock": 1
+}

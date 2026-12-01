@@ -71,7 +71,15 @@ self.addEventListener('push', (event) => {
 // offenen Tab statt einen neuen zu öffnen)
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || './pages/games.html';
+  // Nur Adressen dieser App oeffnen (Push-Daten sind zwar nur vom Betreiber signiert, aber ein Ziel auf
+  // einer fremden Domain waere ein offener Weiterleiter)
+  let targetUrl = new URL('./pages/games.html', self.location).href;
+  try {
+    const requested = new URL(event.notification.data?.url || '', self.location);
+    if (requested.origin === self.location.origin) targetUrl = requested.href;
+  } catch (e) {
+    // ungueltige Adresse: bei der Startseite der App bleiben
+  }
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
@@ -118,8 +126,11 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(event.request.url, { cache: 'no-cache' })
       .then((response) => {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        // Nur erfolgreiche Antworten merken (sonst wuerde z.B. ein kurzer 404/500 fuer den Offline-Fall gespeichert)
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
         return response;
       })
       .catch(() => caches.match(event.request))

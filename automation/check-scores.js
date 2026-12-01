@@ -58,60 +58,11 @@ function findEspnMatch(espnEvents, homeAbbr, awayAbbr) {
   return null;
 }
 
-// Gleiche Punktelogik wie firebaseUpdateGame/calculatePointsForGame in js/firebase-config.js.
-// Führt zusätzlich correct_winners/correct_scores am Nutzer-Konto mit, damit die
-// Rangliste komplett aus den Nutzer-Konten gelesen werden kann statt jedes Mal
-// alle Wetten aller Nutzer zu scannen.
-async function calculatePointsForGame(gameId, homeScore, awayScore) {
-  const betsSnapshot = await db.collection('bets').where('game_id', '==', gameId).get();
-
-  let actualWinner;
-  if (homeScore > awayScore) actualWinner = 1;
-  else if (awayScore > homeScore) actualWinner = 2;
-  else actualWinner = 0;
-
-  const batch = db.batch();
-  const userStatsMap = {};
-
-  betsSnapshot.docs.forEach(doc => {
-    const bet = doc.data();
-    // Differenz zur zuletzt gespeicherten points_earned verrechnen, nicht den
-    // absoluten neuen Wert - siehe gleiche Änderung in
-    // calculatePointsForGame() (js/firebase-config.js) für den Hintergrund
-    // (macht die Funktion sicher mehrfach für dasselbe Spiel aufrufbar).
-    const oldPoints = bet.points_earned || 0;
-    let points = 0;
-
-    if (bet.home_score_prediction === homeScore) points += 3;
-    if (bet.away_score_prediction === awayScore) points += 3;
-
-    let predictedWinner;
-    if (bet.home_score_prediction > bet.away_score_prediction) predictedWinner = 1;
-    else if (bet.away_score_prediction > bet.home_score_prediction) predictedWinner = 2;
-    else predictedWinner = 0;
-
-    if (predictedWinner === actualWinner) points += 1;
-
-    batch.update(doc.ref, { points_earned: points });
-
-    if (!userStatsMap[bet.user_id]) {
-      userStatsMap[bet.user_id] = { points: 0, correctWinners: 0, correctScores: 0 };
-    }
-    userStatsMap[bet.user_id].points += (points - oldPoints);
-    userStatsMap[bet.user_id].correctWinners += (points > 0 ? 1 : 0) - (oldPoints > 0 ? 1 : 0);
-    userStatsMap[bet.user_id].correctScores += (points >= 3 ? 1 : 0) - (oldPoints >= 3 ? 1 : 0);
-  });
-
-  await batch.commit();
-
-  for (const [userId, stats] of Object.entries(userStatsMap)) {
-    if (stats.points === 0 && stats.correctWinners === 0 && stats.correctScores === 0) continue;
-    await db.collection('users').doc(userId).update({
-      total_points: admin.firestore.FieldValue.increment(stats.points),
-      correct_winners: admin.firestore.FieldValue.increment(stats.correctWinners),
-      correct_scores: admin.firestore.FieldValue.increment(stats.correctScores),
-    });
-  }
+// Punktelogik (inkl. Absicherung gegen Doppel-Tipps, ungueltige Werte und geloeschte
+// Nutzer-Dokumente) steht in scoring.js - die Datenbank wird uebergeben.
+const { calculatePointsForGame: scoreGame } = require('./scoring');
+function calculatePointsForGame(gameId, homeScore, awayScore) {
+  return scoreGame(db, admin.firestore.FieldValue, gameId, homeScore, awayScore);
 }
 
 async function main() {
@@ -151,6 +102,7 @@ async function main() {
 
   let updatedCount = 0;
   let finishedCount = 0;
+  let failedCount = 0;
 
   for (const [key, games] of groups.entries()) {
     const [season, week] = key.split('_');
@@ -163,6 +115,7 @@ async function main() {
     }
 
     for (const game of games) {
+      try {
       const match = findEspnMatch(espnEvents, game.home_team_abbr, game.away_team_abbr);
       if (!match) {
         console.log(`Kein ESPN-Match gefunden für ${game.away_team_abbr} @ ${game.home_team_abbr} (Woche ${week})`);
@@ -178,13 +131,16 @@ async function main() {
       if (homeScore === null || awayScore === null) continue;
 
       if (isCompleted && game.status !== 'finished') {
+        // ERST die Punkte buchen, DANN das Spiel als beendet markieren: bricht die Auswertung ab, bleibt das
+        // Spiel offen und der naechste Lauf wertet es erneut aus (verrechnet werden nur Differenzen).
+        // Andersherum waere das Spiel schon "beendet" und wuerde nie wieder ausgewertet.
+        const result = await calculatePointsForGame(game.id, homeScore, awayScore);
         await game.ref.update({
           home_score: homeScore,
           away_score: awayScore,
           status: 'finished',
         });
-        await calculatePointsForGame(game.id, homeScore, awayScore);
-        console.log(`✅ BEENDET: ${game.away_team_abbr} @ ${game.home_team_abbr} (${awayScore}:${homeScore}) - Punkte berechnet`);
+        console.log(`✅ BEENDET: ${game.away_team_abbr} @ ${game.home_team_abbr} (${awayScore}:${homeScore}) - Punkte berechnet (${result.bets} Tipps, ${result.changed} geändert, ${result.ignoredBets} ohne Wertung, ${result.ownersWithoutUserDoc} Besitzer ohne Nutzer-Dokument)`);
         finishedCount++;
         updatedCount++;
       } else if (isInProgress && (game.home_score !== homeScore || game.away_score !== awayScore || game.status !== 'live')) {
@@ -196,14 +152,23 @@ async function main() {
         console.log(`🔴 LIVE: ${game.away_team_abbr} @ ${game.home_team_abbr} (${awayScore}:${homeScore})`);
         updatedCount++;
       }
+      } catch (error) {
+        failedCount++;
+        console.error(`Fehler bei ${game.away_team_abbr} @ ${game.home_team_abbr}:`, error.message);
+      }
     }
   }
 
   console.log(`\nFertig. ${updatedCount} Spiele aktualisiert, davon ${finishedCount} neu beendet.`);
+  if (failedCount > 0) {
+    // Lauf als fehlgeschlagen markieren (GitHub schickt dann eine E-Mail); die uebrigen Spiele sind verarbeitet
+    console.error(`${failedCount} Spiel(e) konnten nicht verarbeitet werden.`);
+    process.exitCode = 1;
+  }
 }
 
 main()
-  .then(() => process.exit(0))
+  .then(() => process.exit(process.exitCode || 0))
   .catch(error => {
     console.error('Unerwarteter Fehler:', error);
     process.exit(1);

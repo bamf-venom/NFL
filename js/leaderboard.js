@@ -170,17 +170,17 @@ function renderLeaderboard() {
           <div class="leaderboard-stats">
             <span class="leaderboard-stat">
               <i class="fas fa-bullseye"></i>
-              ${entry.total_bets} ${t('stat_bets')}
+              ${countValue(entry.total_bets)} ${t('stat_bets')}
             </span>
             <span class="leaderboard-stat">
               <i class="fas fa-chart-line"></i>
-              ${entry.correct_winners} ${t('stat_correct')}
+              ${countValue(entry.correct_winners)} ${t('stat_correct')}
             </span>
           </div>
         </div>
 
         <div class="leaderboard-points">
-          <div class="leaderboard-points-num">${entry.total_points}</div>
+          <div class="leaderboard-points-num">${countValue(entry.total_points)}</div>
           <div class="leaderboard-points-label">${t('stat_points')}</div>
         </div>
       </div>

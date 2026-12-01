@@ -43,7 +43,7 @@ function t(key, params) {
   let text = (TRANSLATIONS[lang] && TRANSLATIONS[lang][key]) || TRANSLATIONS.de[key] || key;
   if (params) {
     Object.keys(params).forEach(p => {
-      text = text.replace(new RegExp(`\\{${p}\\}`, 'g'), params[p]);
+      text = text.replace(new RegExp(`\\{${p}\\}`, 'g'), () => params[p]);
     });
   }
   return text;

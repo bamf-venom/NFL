@@ -1,0 +1,39 @@
+name: Datenpruefung (Auffaelligkeiten erkennen)
+
+# Taeglich: liest (nur lesend) Nutzer, Tipps, Gruppen und Spiele und zaehlt Auffaelligkeiten, die auf
+# Manipulation oder Fehler hindeuten (siehe automation/integrity.js). Ausgabe: nur Zahlen, keine Namen/IDs
+# (das Repo und seine Logs sind oeffentlich). Der Lauf wird rot (GitHub schickt eine E-Mail), sobald eine
+# Zahl ueber dem erlaubten Wert in automation/integrity-baseline.json liegt.
+# Kostet pro Lauf ca. 900 Lesevorgaenge (Spark-Plan: 50 000 pro Tag).
+
+on:
+  schedule:
+    - cron: '17 4 * * *' # taeglich 04:17 UTC
+  workflow_dispatch: {} # manuell ueber den "Actions" Tab ausloesbar
+
+permissions:
+  contents: read
+
+jobs:
+  check-integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Abhaengigkeiten installieren
+        working-directory: automation
+        run: npm ci
+
+      - name: Daten pruefen (nur lesend)
+        working-directory: automation
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node check-integrity.js

@@ -264,7 +264,7 @@ function populateGroupFilter() {
   const groupFilterHTML = `
     <select id="group-filter" class="form-input" style="width: auto; min-width: 150px;" data-testid="group-filter">
       <option value="none">${t('no_group')}</option>
-      ${userGroups.map(g => `<option value="${g.id}">${escapeHtml(g.name)}</option>`).join('')}
+      ${userGroups.map(g => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name)}</option>`).join('')}
     </select>
   `;
   
@@ -930,7 +930,7 @@ function renderGames() {
               <div class="top-row-right">
                 ${myBet ? `
                   <div class="my-bet-inline-mobile" data-testid="my-bet-mobile-${game.id}">
-                    <span class="my-bet-inline-score">${myBet.away_score_prediction}:${myBet.home_score_prediction}</span>
+                    <span class="my-bet-inline-score">${scoreText(myBet.away_score_prediction)}:${scoreText(myBet.home_score_prediction)}</span>
                     ${game.status === 'finished' ? `<span class="my-bet-inline-pts ${myBet.points_earned > 0 ? 'earned' : ''}">${myBet.points_earned || 0}P</span>` : ''}
                   </div>
                 ` : ''}
@@ -993,7 +993,7 @@ function renderGames() {
               ${myBet ? `
                 <div class="my-bet-inline-desktop" data-testid="my-bet-desktop-${game.id}">
                   <div class="my-bet-inline-label">${t('my_pick')}</div>
-                  <div class="my-bet-inline-score-desktop">${myBet.away_score_prediction} : ${myBet.home_score_prediction}</div>
+                  <div class="my-bet-inline-score-desktop">${scoreText(myBet.away_score_prediction)} : ${scoreText(myBet.home_score_prediction)}</div>
                   ${game.status === 'finished' ? `<div class="my-bet-inline-pts-desktop ${myBet.points_earned > 0 ? 'earned' : ''}">${myBet.points_earned || 0} ${t('pts_short')}</div>` : ''}
                 </div>
               ` : (!isBettingClosed && game.status === 'scheduled' ? `
@@ -1016,15 +1016,15 @@ function renderGames() {
               ` : `
                 <div class="group-bets-list">
                   ${displayGroupBets.map(bet => `
-                    <div class="group-bet-item ${bet.user_id === currentUser?.id ? 'own' : ''}" data-testid="group-bet-${bet.id}">
+                    <div class="group-bet-item ${bet.user_id === currentUser?.id ? 'own' : ''}" data-testid="group-bet-${escapeHtml(bet.id)}">
                       <div class="group-bet-user">
                         <div class="group-bet-avatar">
-                          ${safePictureSrc(bet.profile_picture) ? `<img src="${escapeHtml(safePictureSrc(bet.profile_picture))}" alt="${escapeHtml(bet.username)}" class="group-bet-avatar-img" data-fallback-letter="${escapeHtml(bet.username.charAt(0).toUpperCase())}" onerror="this.style.display='none'; this.parentElement.textContent=this.dataset.fallbackLetter;">` : escapeHtml(bet.username.charAt(0).toUpperCase())}
+                          ${safePictureSrc(bet.profile_picture) ? `<img src="${escapeHtml(safePictureSrc(bet.profile_picture))}" alt="${escapeHtml(safeName(bet.username))}" class="group-bet-avatar-img" data-fallback-letter="${escapeHtml(safeName(bet.username).charAt(0).toUpperCase())}" onerror="this.style.display='none'; this.parentElement.textContent=this.dataset.fallbackLetter;">` : escapeHtml(safeName(bet.username).charAt(0).toUpperCase())}
                         </div>
-                        <span class="group-bet-username">${bet.user_id === currentUser?.id ? t('you') : escapeHtml(bet.username)}</span>
+                        <span class="group-bet-username">${bet.user_id === currentUser?.id ? t('you') : escapeHtml(safeName(bet.username))}</span>
                       </div>
                       <div class="group-bet-prediction">
-                        ${bet.away_score_prediction} : ${bet.home_score_prediction}
+                        ${scoreText(bet.away_score_prediction)} : ${scoreText(bet.home_score_prediction)}
                       </div>
                       ${game.status === 'finished' ? `
                         <div class="group-bet-points ${bet.points_earned > 0 ? 'earned' : ''}">

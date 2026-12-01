@@ -154,7 +154,8 @@ function copyInviteCode() {
 
 // Copy invite link
 function copyInviteLink() {
-  const link = `${window.location.origin}/Web/pages/group-join.html?code=${currentGroupData.invite_code}`;
+  // Relativ zur aktuellen Seite aufloesen (die App liegt auf GitHub Pages unter /NFL/, lokal im Wurzelverzeichnis)
+  const link = new URL(`group-join.html?code=${encodeURIComponent(currentGroupData.invite_code)}`, window.location.href).href;
   navigator.clipboard.writeText(link);
   copied = true;
   renderGroupDetail();
@@ -166,6 +167,7 @@ function copyInviteLink() {
 
 // Kick member
 async function kickMember(userId, username) {
+  userId = decodeURIComponent(userId);
   username = decodeURIComponent(username);
   if (!confirm(t('confirm_kick', { username }))) return;
 
@@ -271,7 +273,7 @@ function renderGroupDetail() {
       <div class="group-invite">
         <div class="group-invite-label">${t('invite_code_label')}</div>
         <div class="group-invite-code">
-          <span class="invite-code" data-testid="invite-code">${group.invite_code}</span>
+          <span class="invite-code" data-testid="invite-code">${escapeHtml(group.invite_code)}</span>
           <button class="btn btn-ghost btn-sm" onclick="copyInviteCode()" data-testid="copy-code-btn">
             <i class="fas ${copied ? 'fa-check text-success' : 'fa-copy'}"></i>
           </button>
@@ -375,24 +377,27 @@ function renderTabContent() {
     let html = '<div style="display: flex; flex-direction: column; gap: 12px;">';
     
     (group.members || []).forEach((member, i) => {
+      // Eintraege ohne gueltige user_id (das Array ist frei beschreibbar) ueberspringen
+      if (!member || typeof member.user_id !== 'string') return;
+      const memberName = safeName(member.username);
       const isOwn = member.user_id === currentUser.id;
       const isMemberAdmin = member.user_id === group.admin_id;
       
       // Profile picture or initial
       const memberPictureSrc = safePictureSrc(member.profile_picture);
       const avatarContent = memberPictureSrc
-        ? `<img src="${escapeHtml(memberPictureSrc)}" alt="${escapeHtml(member.username)}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 50%;">`
-        : escapeHtml(member.username.charAt(0).toUpperCase());
+        ? `<img src="${escapeHtml(memberPictureSrc)}" alt="${escapeHtml(memberName)}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 50%;">`
+        : escapeHtml(memberName.charAt(0).toUpperCase());
       
       html += `
         <div class="card member-item ${isOwn ? 'own' : ''}" 
              style="animation: fadeIn 0.3s ease-out ${i * 0.05}s both;"
-             data-testid="member-${member.user_id}">
+             data-testid="member-${escapeHtml(member.user_id)}">
           <div class="member-info">
             <div class="member-avatar" style="overflow: hidden;">${avatarContent}</div>
             <div>
               <div class="member-name">
-                ${escapeHtml(member.username)}
+                ${escapeHtml(memberName)}
                 ${isOwn ? `<span style="font-size: 12px; padding: 2px 8px; background: rgba(255,255,255,0.1); border-radius: 4px;">${t('you')}</span>` : ''}
                 ${isMemberAdmin ? '<i class="fas fa-crown" style="color: #fbbf24;"></i>' : ''}
               </div>
@@ -400,7 +405,7 @@ function renderTabContent() {
             </div>
           </div>
           ${isAdmin && !isOwn ? `
-            <button class="btn btn-ghost btn-sm" onclick="kickMember('${member.user_id}', '${jsAttrSafe(member.username)}')" data-testid="kick-${member.user_id}">
+            <button class="btn btn-ghost btn-sm" onclick="kickMember('${jsAttrSafe(member.user_id)}', '${jsAttrSafe(memberName)}')" data-testid="kick-${escapeHtml(member.user_id)}">
               <i class="fas fa-user-minus" style="color: var(--error);"></i>
             </button>
           ` : ''}
@@ -546,7 +551,7 @@ function renderTabContent() {
                 <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px; border-radius: 8px; background: ${bet.user_id === currentUser.id ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.05)'};">
                   <span style="font-size: 14px;">${escapeHtml(bet.username)}</span>
                   <div style="display: flex; align-items: center; gap: 12px;">
-                    <span style="font-weight: 500;">${bet.away_score_prediction} : ${bet.home_score_prediction}</span>
+                    <span style="font-weight: 500;">${scoreText(bet.away_score_prediction)} : ${scoreText(bet.home_score_prediction)}</span>
                     ${game.status === 'finished' ? `
                       <span style="font-size: 14px; color: ${bet.points_earned > 0 ? 'var(--success)' : 'var(--muted)'};">
                         ${bet.points_earned || 0} ${t('pts_short')}

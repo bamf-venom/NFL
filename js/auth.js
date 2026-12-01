@@ -183,6 +183,9 @@ function openModal(mode) {
     forgotPasswordRow.classList.remove('hidden');
   }
   
+  // Passwortmanager: beim Registrieren ein neues Passwort vorschlagen, beim Anmelden das gespeicherte einsetzen
+  document.getElementById('password-input').setAttribute('autocomplete', mode === 'register' ? 'new-password' : 'current-password');
+
   // Clear form and errors
   document.getElementById('auth-form').reset();
   hideError();

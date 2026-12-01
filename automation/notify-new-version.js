@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const admin = require('firebase-admin');
 const webpush = require('web-push');
+const { isAllowedPushEndpoint } = require('./push-endpoints');
 
 const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
 admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
@@ -49,6 +50,11 @@ async function sendToUser(userId, payload) {
 
   for (const subDoc of subsSnapshot.docs) {
     const sub = subDoc.data();
+    // Nur an die Adressen der bekannten Push-Dienste senden (siehe push-endpoints.js)
+    if (!isAllowedPushEndpoint(sub.endpoint)) {
+      console.log('Push-Abo übersprungen (unbekannter Push-Dienst)');
+      continue;
+    }
     try {
       await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, JSON.stringify(payload));
       sent++;
@@ -57,7 +63,8 @@ async function sendToUser(userId, payload) {
         await subDoc.ref.delete();
         removed++;
       } else {
-        console.error(`Push-Fehler für User ${userId}:`, error.message);
+        // Keine Nutzer-ID ins Log: das Repo und seine Actions-Logs sind oeffentlich
+        console.error(`Push-Fehler (Status ${error.statusCode || 'unbekannt'}):`, error.message);
       }
     }
   }

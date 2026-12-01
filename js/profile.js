@@ -784,7 +784,7 @@ function renderProfile() {
             const isAdmin = group.admin_id === user.id;
             const memberCount = group.members?.length || group.member_ids?.length || 1;
             return `
-              <a href="group-detail.html?id=${group.id}" class="group-item" style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: rgba(var(--white-rgb), 0.03); border-radius: 10px; text-decoration: none; color: inherit; transition: all 0.2s ease;" data-testid="profile-group-${group.id}">
+              <a href="group-detail.html?id=${escapeHtml(encodeURIComponent(group.id))}" class="group-item" style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: rgba(var(--white-rgb), 0.03); border-radius: 10px; text-decoration: none; color: inherit; transition: all 0.2s ease;" data-testid="profile-group-${escapeHtml(group.id)}">
                 <div style="display: flex; align-items: center; gap: 12px;">
                   <div style="width: 36px; height: 36px; border-radius: 8px; background: linear-gradient(135deg, var(--accent) 0%, var(--accent-dark) 100%); display: flex; align-items: center; justify-content: center;">
                     <i class="fas fa-users" style="font-size: 14px;"></i>
@@ -828,15 +828,15 @@ function renderProfile() {
 
                 return `
                   <div class="bet-item"
-                       onclick="window.location.href='games.html?game=${bet.game_id}'"
+                       onclick="window.location.href='games.html?game=${jsAttrSafe(bet.game_id)}'"
                        style="cursor: pointer;"
-                       data-testid="my-bet-${bet.id}">
+                       data-testid="my-bet-${escapeHtml(bet.id)}">
                     <div>
                       <div style="font-weight: 500;">
                         ${game ? `${game.away_team_abbr} vs ${game.home_team_abbr}` : t('game_fallback')}
                       </div>
                       <div style="font-size: 12px; color: var(--muted); margin-top: 4px;">
-                        ${t('pick_label', { home: bet.home_score_prediction, away: bet.away_score_prediction })}
+                        ${t('pick_label', { home: scoreText(bet.home_score_prediction), away: scoreText(bet.away_score_prediction) })}
                       </div>
                       ${game ? `
                         <div style="font-size: 11px; color: var(--muted); margin-top: 2px;">
@@ -984,7 +984,7 @@ async function sendPasswordReset() {
 
   try {
     const email = await firebaseSendPasswordReset();
-    successEl.innerHTML = `<i class="fas fa-check-circle"></i> ${t('email_sent', { email: `<strong>${email}</strong>` })}`;
+    successEl.innerHTML = `<i class="fas fa-check-circle"></i> ${t('email_sent', { email: `<strong>${escapeHtml(email)}</strong>` })}`;
     successEl.classList.remove('hidden');
 
     // Auto-close after 5 seconds

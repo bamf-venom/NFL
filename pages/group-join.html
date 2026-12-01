@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data:; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
   <link rel="manifest" href="../manifest.json">
@@ -20,7 +21,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Barlow+Condensed:ital,wght@1,900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer">
 </head>
 <body>
   <div id="navbar-container"></div>
@@ -36,9 +37,9 @@
     </div>
   </main>
 
-  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js" async></script>
-  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js" async></script>
-  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js" async></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" integrity="sha384-ZaR6mWzmJtrRibZ1Vm7SoHFr8OXjyAuGAXalGDKqbxFT18oi/z+oZLIRFkpeNor1" crossorigin="anonymous" async></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" integrity="sha384-I1LYojsZ5RM1cOda44Z2h42Qa6YfsQ1XkXxREnhp4ueYBR/4d1pG1K+NZM537Vsj" crossorigin="anonymous" async></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js" integrity="sha384-Ke0FJhH7LyRqDxZ0wt+/OXV38yfQVu7g9VPEEGjYmB4RVOY/ta04uecRhsMwT7V3" crossorigin="anonymous" async></script>
   <script src="../js/config.js"></script>
   <script src="../js/i18n.js"></script>
   <script src="../js/firebase-config.js"></script>
@@ -47,11 +48,17 @@
   <script>
     Object.assign(TRANSLATIONS.de, {
       joining_group: 'Trete Gruppe bei...', error_no_invite_code: 'Kein Einladungscode angegeben',
+      join_confirm_title: 'Gruppe beitreten?', join_confirm_text: 'Du wurdest zur Gruppe "{name}" eingeladen.',
+      join_button: 'Beitreten', join_cancel: 'Abbrechen', join_already_member: 'Du bist bereits Mitglied von "{name}".',
+      join_open_group: 'Gruppe öffnen',
       join_success_title: 'Erfolgreich beigetreten!', join_success_text: 'Du bist jetzt Mitglied von "{name}"',
       error_title: 'Fehler', back_to_groups_word: 'Zurück zu Gruppen'
     });
     Object.assign(TRANSLATIONS.en, {
       joining_group: 'Joining group...', error_no_invite_code: 'No invite code provided',
+      join_confirm_title: 'Join this group?', join_confirm_text: 'You have been invited to the group "{name}".',
+      join_button: 'Join', join_cancel: 'Cancel', join_already_member: 'You are already a member of "{name}".',
+      join_open_group: 'Open group',
       join_success_title: 'Joined successfully!', join_success_text: 'You are now a member of "{name}"',
       error_title: 'Error', back_to_groups_word: 'Back to groups'
     });
@@ -66,15 +73,45 @@
         return;
       }
 
+      // Nicht mehr automatisch beitreten: Wer einen Einladungslink oeffnet (oder untergeschoben bekommt),
+      // soll erst sehen, um welche Gruppe es geht, und selbst bestaetigen
       try {
-        // Use Firebase to join the group
-        const group = await firebaseJoinGroup(inviteCode);
-        showSuccess(group.name);
-        setTimeout(() => {
-          window.location.href = `group-detail.html?id=${group.id}`;
-        }, 2000);
+        const found = await firebaseFindGroupByInviteCode(inviteCode);
+        showConfirm(found, inviteCode);
       } catch (error) {
         showError(error.message);
+      }
+    }
+
+    function showConfirm(group, inviteCode) {
+      const container = document.getElementById('join-container');
+      const groupUrl = `group-detail.html?id=${encodeURIComponent(group.id)}`;
+      container.innerHTML = `
+        <div class="card" style="text-align: center; padding: 48px 24px;">
+          <h2 style="font-size: 20px; font-weight: 700; margin-bottom: 8px;">${group.alreadyMember ? '' : t('join_confirm_title')}</h2>
+          <p style="color: var(--muted); margin-bottom: 20px;">${t(group.alreadyMember ? 'join_already_member' : 'join_confirm_text', { name: escapeHtml(group.name) })}</p>
+          <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+            ${group.alreadyMember
+              ? `<a href="${escapeHtml(groupUrl)}" class="btn btn-primary" data-testid="join-open-group">${t('join_open_group')}</a>`
+              : `<button type="button" class="btn btn-primary" id="join-confirm-btn" data-testid="join-confirm-btn">${t('join_button')}</button>
+                 <a href="groups.html" class="btn btn-secondary">${t('join_cancel')}</a>`}
+          </div>
+        </div>
+      `;
+      const button = document.getElementById('join-confirm-btn');
+      if (button) {
+        button.addEventListener('click', async () => {
+          button.disabled = true;
+          try {
+            const joined = await firebaseJoinGroup(inviteCode);
+            showSuccess(joined.name);
+            setTimeout(() => {
+              window.location.href = `group-detail.html?id=${encodeURIComponent(joined.id)}`;
+            }, 2000);
+          } catch (error) {
+            showError(error.message);
+          }
+        });
       }
     }
 
@@ -97,7 +134,7 @@
             <i class="fas fa-exclamation-circle fa-2x" style="color: var(--error);"></i>
           </div>
           <h2 style="font-size: 20px; font-weight: 700; margin-bottom: 8px;">${t('error_title')}</h2>
-          <p style="color: var(--muted); margin-bottom: 16px;">${message}</p>
+          <p style="color: var(--muted); margin-bottom: 16px;">${escapeHtml(message)}</p>
           <a href="groups.html" class="btn btn-primary">${t('back_to_groups_word')}</a>
         </div>
       `;

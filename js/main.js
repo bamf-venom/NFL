@@ -49,10 +49,29 @@ function escapeHtml(str) {
 // dort NICHT (der Browser dekodiert HTML-Entities in Attributwerten, bevor
 // der JS-String geparst wird - ein escaptes ' wuerde also trotzdem als '
 // im JS landen und den String-Literal aufbrechen). encodeURIComponent
-// erzeugt dagegen keine Anfuehrungszeichen/Klammern und ist damit sicher;
-// der Handler muss den Wert dann mit decodeURIComponent() zuruecklesen.
+// allein reicht aber auch nicht: es laesst ' ( ) ! * ~ unveraendert, damit
+// laesst sich ein einfach gequoteter String aufbrechen ('-alert(1)-'). Diese
+// Zeichen werden deshalb zusaetzlich kodiert; der Handler muss den Wert
+// dann mit decodeURIComponent() zuruecklesen.
 function jsAttrSafe(str) {
-  return encodeURIComponent(str === null || str === undefined ? '' : String(str));
+  return encodeURIComponent(str === null || str === undefined ? '' : String(str))
+    .replace(/['()!*~]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+}
+
+// Zahlen aus der Datenbank (Tipps, Zaehler) koennen von Spielern frei geschrieben werden - die
+// Regeln pruefen den Typ nicht - und duerfen nie ungeprueft ins HTML.
+// scoreText: nur ganze Zahlen 0..999 (Tipp), sonst "?"
+function scoreText(v) {
+  return Number.isInteger(v) && v >= 0 && v <= 999 ? String(v) : '?';
+}
+// countValue: endliche, ganzzahlige Zahl (Zaehler), sonst 0
+function countValue(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.trunc(n) : 0;
+}
+// safeName: Anzeigename muss ein nicht leerer Text sein, sonst Platzhalter (verhindert Abstuerze bei .charAt())
+function safeName(v) {
+  return typeof v === 'string' && v ? v : '?';
 }
 
 // ==================== PROFILBILDER ====================
