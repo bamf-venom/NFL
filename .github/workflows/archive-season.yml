@@ -45,21 +45,31 @@ on:
         type: string
         default: ''
 
+permissions:
+  contents: read
+
+concurrency:
+  group: archive-season
+  cancel-in-progress: false
+
 jobs:
   archive:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Code auschecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Node.js einrichten
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Abhängigkeiten installieren
         working-directory: automation
-        run: npm install
+        run: npm ci --ignore-scripts
 
       - name: Saison auslesen
         working-directory: automation
@@ -74,39 +84,40 @@ jobs:
           ARCHIVE_DELETE: ${{ inputs.delete_firestore }}
           ARCHIVE_CONFIRM: ${{ inputs.confirm }}
         run: |
-          ARGS="--season=$ARCHIVE_SEASON"
-          if [ -n "$ARCHIVE_WEEKS" ]; then ARGS="$ARGS --weeks=$ARCHIVE_WEEKS"; fi
-          if [ -n "$ARCHIVE_DROP" ]; then ARGS="$ARGS --drop=$ARCHIVE_DROP"; fi
-          if [ "$ARCHIVE_WRITE" = "true" ]; then ARGS="$ARGS --out=../data/seasons/$ARCHIVE_SEASON.json"; fi
-          if [ "$ARCHIVE_WRITE" = "true" ] && [ "$ARCHIVE_TIPS" = "true" ]; then ARGS="$ARGS --tips-out=../data/seasons/$ARCHIVE_SEASON-tips.json"; fi
-          if [ "$ARCHIVE_BACKUP" = "true" ]; then ARGS="$ARGS --raw-out=../backup/games-$ARCHIVE_SEASON-raw.json"; fi
-          if [ "$ARCHIVE_DELETE" = "true" ]; then ARGS="$ARGS --delete-firestore --confirm=$ARCHIVE_CONFIRM"; fi
-          echo "node archive-season.js $ARGS"
-          node archive-season.js $ARGS
+          # Argumente als Feld (Array): ein Wert mit Leerzeichen kann keine zusätzlichen Optionen einschleusen
+          ARGS=("--season=$ARCHIVE_SEASON")
+          if [ -n "$ARCHIVE_WEEKS" ]; then ARGS+=("--weeks=$ARCHIVE_WEEKS"); fi
+          if [ -n "$ARCHIVE_DROP" ]; then ARGS+=("--drop=$ARCHIVE_DROP"); fi
+          if [ "$ARCHIVE_WRITE" = "true" ]; then ARGS+=("--out=../data/seasons/$ARCHIVE_SEASON.json"); fi
+          if [ "$ARCHIVE_WRITE" = "true" ] && [ "$ARCHIVE_TIPS" = "true" ]; then ARGS+=("--tips-out=../data/seasons/$ARCHIVE_SEASON-tips.json"); fi
+          if [ "$ARCHIVE_BACKUP" = "true" ]; then ARGS+=("--raw-out=../backup/games-$ARCHIVE_SEASON-raw.json"); fi
+          if [ "$ARCHIVE_DELETE" = "true" ]; then ARGS+=("--delete-firestore" "--confirm=$ARCHIVE_CONFIRM"); fi
+          echo "node archive-season.js ${ARGS[*]}"
+          node archive-season.js "${ARGS[@]}"
 
       - name: Datei als Artefakt bereitstellen
         if: ${{ inputs.write }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: saison-${{ inputs.season }}
           path: data/seasons/${{ inputs.season }}.json
-          retention-days: 7
+          retention-days: 1   # nach dem Download ohnehin gelöscht; Artefakte öffentlicher Repos sind öffentlich
           if-no-files-found: error
 
       - name: Tipp-Datei (ohne Namen) als Artefakt bereitstellen
         if: ${{ inputs.write && inputs.tips }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: saison-${{ inputs.season }}-tipps
           path: data/seasons/${{ inputs.season }}-tips.json
-          retention-days: 7
+          retention-days: 1
           if-no-files-found: error
 
       - name: Rohsicherung als Artefakt bereitstellen
         if: ${{ inputs.backup }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: saison-${{ inputs.season }}-roh
           path: backup/games-${{ inputs.season }}-raw.json
-          retention-days: 7
+          retention-days: 1
           if-no-files-found: error

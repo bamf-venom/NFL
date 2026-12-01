@@ -12,7 +12,10 @@ const fs = require('fs');
 const path = require('path');
 const admin = require('firebase-admin');
 const webpush = require('web-push');
-const { isAllowedPushEndpoint } = require('./push-endpoints');
+const { normalizePushEndpoint } = require('./push-endpoints');
+
+// Zeitlimit je Sendung: ohne diese Option wartet web-push endlos auf eine Antwort des Push-Dienstes
+const PUSH_OPTIONS = { timeout: 10000 };
 
 const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
 admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
@@ -44,19 +47,20 @@ const VERSION_TEXT = {
 };
 
 async function sendToUser(userId, payload) {
-  const subsSnapshot = await db.collection('users').doc(userId).collection('push_subscriptions').get();
+  const subsSnapshot = await db.collection('users').doc(userId).collection('push_subscriptions').limit(20).get();
   let sent = 0;
   let removed = 0;
 
   for (const subDoc of subsSnapshot.docs) {
     const sub = subDoc.data();
     // Nur an die Adressen der bekannten Push-Dienste senden (siehe push-endpoints.js)
-    if (!isAllowedPushEndpoint(sub.endpoint)) {
+    const endpoint = normalizePushEndpoint(sub.endpoint);
+    if (!endpoint) {
       console.log('Push-Abo übersprungen (unbekannter Push-Dienst)');
       continue;
     }
     try {
-      await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, JSON.stringify(payload));
+      await webpush.sendNotification({ endpoint, keys: sub.keys }, JSON.stringify(payload), PUSH_OPTIONS);
       sent++;
     } catch (error) {
       if (error.statusCode === 404 || error.statusCode === 410) {

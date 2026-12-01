@@ -24,4 +24,13 @@ function isAllowedPushEndpoint(endpoint) {
   }
 }
 
-module.exports = { isAllowedPushEndpoint };
+// Liefert die NORMALISIERTE Adresse (url.href) oder null. Genau diese Adresse muss an web-push gehen:
+// web-push zerlegt den Text mit dem aelteren url.parse(). Bei verstuemmelten Formen wie
+// "https:/fcm.googleapis.com/x" (nur ein Schraegstrich) findet es keinen Host und sendet dann an
+// localhost:443, obwohl die Pruefung oben (URL-Standard) den Host fcm.googleapis.com sieht.
+function normalizePushEndpoint(endpoint) {
+  if (typeof endpoint !== 'string' || endpoint.length > 1000 || !isAllowedPushEndpoint(endpoint)) return null;
+  return new URL(endpoint).href;
+}
+
+module.exports = { isAllowedPushEndpoint, normalizePushEndpoint };

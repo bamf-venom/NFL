@@ -15,3 +15,21 @@ android-signing/
 # Gebaute APK selbst - grosse Binärdatei, gehoert nicht ins Repo
 *.apk
 *.aab
+
+# Zugangsdaten und Schlüssel jeder Art (zusätzlich zu den Mustern oben): der Firebase-Download heißt
+# <Projekt>-firebase-adminsdk-<Kennung>-<Hash>.json und passt auf KEINES der Muster oben
+.env
+.env.*
+*.pem
+*.p12
+*.pfx
+*.key
+*adminsdk*.json
+*service-account*.json
+*serviceaccount*.json
+
+# Werkzeug- und Betriebssystem-Dateien, Sicherungen
+.claude/
+backup/
+.DS_Store
+Thumbs.db

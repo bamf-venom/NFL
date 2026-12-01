@@ -18,6 +18,10 @@ admin.initializeApp({
 
 const db = admin.firestore();
 
+// Fehlertexte von Firestore enthalten den Dokumentpfad (Tipp-Dokument-ID = <Nutzer-ID>_<Spiel>); das Repo und
+// seine Actions-Logs sind oeffentlich, deshalb Pfade vor der Ausgabe entfernen.
+const stripPaths = (text) => String(text).replace(/\/documents\/\S+/g, '/documents/<pfad>');
+
 // ---- Team-Abkürzungen: ESPN -> unsere Datenbank ----
 const ESPN_ABBR_TO_OURS = {
   ARI: 'ARI', ATL: 'ATL', BAL: 'BAL', BUF: 'BUF', CAR: 'CAR', CHI: 'CHI',
@@ -154,7 +158,7 @@ async function main() {
       }
       } catch (error) {
         failedCount++;
-        console.error(`Fehler bei ${game.away_team_abbr} @ ${game.home_team_abbr}:`, error.message);
+        console.error(`Fehler bei ${game.away_team_abbr} @ ${game.home_team_abbr}:`, stripPaths(error.message));
       }
     }
   }
@@ -170,6 +174,6 @@ async function main() {
 main()
   .then(() => process.exit(process.exitCode || 0))
   .catch(error => {
-    console.error('Unerwarteter Fehler:', error);
+    console.error('Unerwarteter Fehler:', stripPaths((error && error.stack) || error));
     process.exit(1);
   });

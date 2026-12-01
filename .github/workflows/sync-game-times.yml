@@ -21,21 +21,31 @@ on:
         type: string
         default: '2025,2026'
 
+permissions:
+  contents: read
+
+concurrency:
+  group: update-scores   # dieselbe Gruppe wie der Zeitplan-Workflow: nie zwei Schreiber gleichzeitig
+  cancel-in-progress: false
+
 jobs:
   sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Code auschecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Node.js einrichten
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Abhängigkeiten installieren
         working-directory: automation
-        run: npm install
+        run: npm ci --ignore-scripts
 
       - name: Spiele mit ESPN abgleichen
         working-directory: automation
@@ -45,7 +55,7 @@ jobs:
           SYNC_SCOPE: ${{ inputs.scope }}
           SYNC_SEASONS: ${{ inputs.seasons }}
         run: |
-          ARGS="--scope=$SYNC_SCOPE --seasons=$SYNC_SEASONS"
-          if [ "$SYNC_APPLY" = "true" ]; then ARGS="$ARGS --apply"; fi
-          echo "node sync-game-times.js $ARGS"
-          node sync-game-times.js $ARGS
+          ARGS=("--scope=$SYNC_SCOPE" "--seasons=$SYNC_SEASONS")
+          if [ "$SYNC_APPLY" = "true" ]; then ARGS+=("--apply"); fi
+          echo "node sync-game-times.js ${ARGS[*]}"
+          node sync-game-times.js "${ARGS[@]}"

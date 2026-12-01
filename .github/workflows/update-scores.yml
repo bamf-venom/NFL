@@ -6,21 +6,36 @@ on:
     - cron: '*/15 * * * *'
   workflow_dispatch: {} # erlaubt manuelles Auslösen über den "Actions" Tab
 
+# Mindestrechte für das automatische Token, unabhängig von der Repo-Einstellung
+permissions:
+  contents: read
+
+# Nie zwei Läufe gleichzeitig (Zeitplan + externer Trigger treffen sich oft in derselben Minute):
+# sonst können zwei Läufe dasselbe frisch beendete Spiel doppelt verbuchen.
+concurrency:
+  group: update-scores
+  cancel-in-progress: false
+
 jobs:
   check-scores:
     runs-on: ubuntu-latest
+    timeout-minutes: 10   # ein hängender Schritt darf nicht Stunden Runner-Platz belegen
     steps:
       - name: Code auschecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false   # das Token soll nicht in .git/config der Läufer-Arbeitskopie bleiben
 
       - name: Node.js einrichten
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
+          node-version: '24'   # Node 20 ist seit 2026-04-30 ohne Support
 
       - name: Abhängigkeiten installieren
         working-directory: automation
-        run: npm install
+        # npm ci: exakt die Versionen aus package-lock.json; --ignore-scripts: keine Installationsskripte
+        # (die einzige Abhängigkeit mit Installationsskript, protobufjs, braucht keines zur Laufzeit)
+        run: npm ci --ignore-scripts
 
       # Zuerst die Anstoßzeiten mit ESPN abgleichen (nur in den ersten 10 Minuten jeder
       # Stunde, siehe --hourly), damit ein von der NFL verlegtes Spiel (Flex-Scheduling)
